@@ -571,6 +571,11 @@ func findFunction(freeVars map[ssa.Value]*ssa.Function, value ssa.Value) *ssa.Fu
 
 // addIssue records a newly found unused parameter.
 func (c *Checker) addIssue(fn *ssa.Function, pos token.Pos, format string, args ...any) {
+	// Only scan for alternate implementations if we have something to report.
+	if c.multipleImpls(fn) {
+		c.debug("  skip - multiple implementations via build tags\n")
+		return
+	}
 	c.issues = append(c.issues, Issue{
 		pos:   pos,
 		fname: fn.RelString(fn.Package().Pkg),
@@ -607,10 +612,6 @@ func (c *Checker) checkFunc(fn *ssa.Function, pkg *packages.Package) {
 			c.debug("  skip - method required to implement an interface\n")
 			return
 		}
-	}
-	if c.multipleImpls(pkg, fn) {
-		c.debug("  skip - multiple implementations via build tags\n")
-		return
 	}
 	paramsBy := c.paramsRequiredBy[fn]
 	resultsBy := c.resultsRequiredBy[fn]
@@ -964,7 +965,7 @@ func (c *Checker) declCounts(pkgDir, pkgName string) map[string]int {
 		return m
 	}
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, pkgDir, nil, 0)
+	pkgs, err := parser.ParseDir(fset, pkgDir, nil, parser.SkipObjectResolution)
 	if err != nil {
 		// Don't panic or error here. In some part of the go/* libraries
 		// stack, we sometimes end up with a package directory that is
@@ -1035,12 +1036,12 @@ func identName(expr ast.Expr) string {
 // source code. For example, if there are different function bodies depending on
 // the operating system or architecture. That tends to mean that an unused
 // parameter in one implementation may not be unused in another.
-func (c *Checker) multipleImpls(pkg *packages.Package, fn *ssa.Function) bool {
+func (c *Checker) multipleImpls(fn *ssa.Function) bool {
 	if fn.Parent() != nil { // nested func
 		return false
 	}
 	path := c.prog.Fset.Position(fn.Pos()).Filename
-	count := c.declCounts(filepath.Dir(path), pkg.Types.Name())
+	count := c.declCounts(filepath.Dir(path), fn.Pkg.Pkg.Name())
 	name := fn.Name()
 	if recv := fn.Signature.Recv(); recv != nil {
 		named := findNamed(recv.Type())

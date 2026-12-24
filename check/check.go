@@ -971,7 +971,7 @@ func (c *Checker) declCounts(pkgDir, pkgName string) map[string]int {
 		// wrong. That's not our fault, and we can't simply break the
 		// tool until we fix the underlying issue.
 		println(err.Error())
-		c.cachedDeclCounts[pkgDir] = nil
+		c.cachedDeclCounts[key] = nil
 		return nil
 	}
 	if len(pkgs) == 0 {
